@@ -1,0 +1,35 @@
+# ---------------------------------------------------------------
+# Datos y resultados: NO se suben (acuerdo de confidencialidad)
+# ---------------------------------------------------------------
+datos/crudos/
+resultados/
+*.rds
+*.csv
+*.html
+*.xlsx
+
+# R / RStudio
+.Rproj.user/
+.Rhistory
+.RData
+.Ruserdata
+Rplots.pdf
+
+# LaTeX: archivos auxiliares de compilación
+*.aux
+*.log
+*.out
+*.toc
+*.nav
+*.snm
+*.vrb
+*.bbl
+*.blg
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+
+# Sistema
+.DS_Store
+Thumbs.db
+desktop.ini

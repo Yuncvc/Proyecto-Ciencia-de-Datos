@@ -1,0 +1,543 @@
+% =====================================================================
+% Presentación INF396 — Calibración MAAP vs AE33 (10 a 15 minutos)
+% Compilar con pdfLaTeX.
+% =====================================================================
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[spanish,es-noshorthands,es-tabla]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{icomma}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage[most]{tcolorbox}
+
+
+% ---------------------------------------------------------------------
+% Paleta y estilo
+% ---------------------------------------------------------------------
+\definecolor{Floral}{HTML}{F7F4EA}
+\definecolor{Lavanda}{HTML}{DED9E2}
+\definecolor{Peri}{HTML}{C0B9DD}
+\definecolor{Glicina}{HTML}{80A1D4}
+\definecolor{Aqua}{HTML}{75C9C8}
+\definecolor{Coral}{HTML}{E4897B}
+\definecolor{Tinta}{HTML}{2F2A3A}
+
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{normal text}{fg=Tinta}
+\setbeamercolor{structure}{fg=Glicina!70!Tinta}
+\setbeamercolor{frametitle}{fg=Tinta}
+\setbeamerfont{frametitle}{series=\bfseries,size=\Large}
+\setbeamertemplate{itemize item}{\scriptsize\raisebox{0.15ex}{$\blacklozenge$}}
+\setbeamertemplate{itemize subitem}{\tiny\raisebox{0.3ex}{$\blacktriangleright$}}
+\setbeamertemplate{frametitle}{%
+  \vspace{0.22cm}\insertframetitle\par\vspace{-0.08cm}%
+  {\color{Glicina}\rule{\textwidth}{1.2pt}}}
+\setbeamertemplate{footline}{%
+  \hspace{0.4cm}%
+  \hfill{\scriptsize\color{Tinta!60}\insertframenumber/\inserttotalframenumber}%
+  \hspace{0.4cm}\vspace{0.22cm}}
+
+\newtcolorbox{softcard}[1][]{enhanced, colback=Floral, colframe=Peri, boxrule=0.6pt,
+  arc=2mm, left=6pt, right=6pt, top=4pt, bottom=4pt, fonttitle=\bfseries\small,
+  coltitle=Tinta, colbacktitle=Lavanda, #1}
+\newtcolorbox{aquacard}[1][]{enhanced, colback=Aqua!14, colframe=Aqua, boxrule=0.6pt,
+  arc=2mm, left=6pt, right=6pt, top=4pt, bottom=4pt, fonttitle=\bfseries\small,
+  coltitle=Tinta, colbacktitle=Aqua!35, #1}
+\newtcolorbox{coralcard}[1][]{enhanced, colback=Coral!14, colframe=Coral, boxrule=0.6pt,
+  arc=2mm, left=6pt, right=6pt, top=4pt, bottom=4pt, fonttitle=\bfseries\small,
+  coltitle=Tinta, colbacktitle=Coral!35, #1}
+
+\newcommand{\ugm}{\textmu g/m\textsuperscript{3}}
+\newcommand{\cl}{\mathrm{cl}}
+% Figura: \figh{alto}{archivo}
+\newcommand{\figh}[2]{%
+  \IfFileExists{figs/#2}{\includegraphics[height=#1,width=\linewidth,keepaspectratio]{figs/#2}}%
+  {\fbox{\parbox[c][#1][c]{0.9\linewidth}{\centering\small Falta \texttt{figs/\detokenize{#2}}}}}}
+
+\title{Calibración del MAAP contra el AE33}
+\subtitle{Del modelo lineal al filtro de Kalman}
+\author{Yunis Vidal Catalán}
+\institute{INF396 Introducción a la Ciencia de Datos · Ingeniería Civil Matemática, USM}
+\date{4 de diciembre de 2026}
+
+\begin{document}
+
+% ---------------------------------------------------------------------
+{\setbeamertemplate{footline}{}
+\begin{frame}
+  \begin{tcolorbox}[enhanced, colback=Floral, colframe=Peri, boxrule=0.8pt, arc=3mm,
+                    left=14pt, right=14pt, top=14pt, bottom=14pt]
+    {\Huge\bfseries\color{Tinta} Calibración del MAAP\\[2pt] contra el AE33\par}
+    \vspace{6pt}
+    {\Large\color{Glicina!70!Tinta} Del modelo lineal al filtro de Kalman\par}
+    \vspace{10pt}
+    {\small Black carbon · Estación Portillo · 2022--2024\par}
+  \end{tcolorbox}
+  \vspace{0.4cm}
+  {\large Yunis Vidal Catalán}\\[2pt]
+  {\small INF396 Introducción a la Ciencia de Datos · Ingeniería Civil Matemática, USM}\\[2pt]
+  {\small 4 de diciembre de 2026}
+\end{frame}
+}
+
+% ---------------------------------------------------------------------
+\begin{frame}{El problema}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \small
+      \begin{itemize}
+        \item Dos instrumentos miden black carbon en el mismo lugar: el \textbf{AE33}
+              (referencia, 880\,nm) y el \textbf{MAAP} (alternativo, 637\,nm).
+        \item Concordancia $\rho_c = 0,913$: muy correlacionados, pero el AE33 mide más.
+        \item 38.959 pares de 30 minutos, 2022--2024.
+      \end{itemize}
+      \begin{aquacard}[title=Objetivo]
+        Una regla que, a partir de lo que mide el MAAP, entregue lo que habría medido el AE33.
+      \end{aquacard}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \centering\figh{0.66\textheight}{m3_dispersion.png}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{De los archivos a los pares}
+  \centering
+  \begin{tikzpicture}[
+    caja/.style={draw=Tinta, rounded corners=3pt, fill=Lavanda!60, align=center,
+                 font=\small, minimum height=1.2cm, text width=2.05cm},
+    flecha/.style={-{Stealth[length=2.2mm]}, thick, Tinta},
+    node distance=0.38cm]
+    \node[caja] (a) {6 archivos\\MAAP y AE33};
+    \node[caja, right=of a] (b) {Relojes:\\cambios de 1\,h};
+    \node[caja, right=of b] (c) {Limpieza:\\congelados,\\duplicados};
+    \node[caja, right=of c] (d) {Bloques de\\30 min ($\geq$75\,\%)};
+    \node[caja, right=of d, fill=Glicina!40] (e) {Pares\\AE33--MAAP};
+    \draw[flecha] (a) -- (b); \draw[flecha] (b) -- (c);
+    \draw[flecha] (c) -- (d); \draw[flecha] (d) -- (e);
+  \end{tikzpicture}
+  \vspace{0.5cm}
+
+  \begin{columns}[T]
+    \begin{column}{0.47\textwidth}
+      \begin{softcard}[title=Control de calidad]
+        Después de corregir los relojes, el desfase de máxima correlación entre instrumentos
+        es cero en todo el período.
+      \end{softcard}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \begin{coralcard}[title=Datos confidenciales]
+        No se publican. El repositorio trae un generador de \textbf{datos sintéticos} con la
+        misma estructura para correr todo el código.
+      \end{coralcard}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Modelo 1: una recta}
+  \begin{columns}[c]
+    \begin{column}{0.5\textwidth}
+      \textbf{Ajuste} (MAAP en función del AE33)
+      \[ Y_t = \beta_0 + \beta_1 X_t + \varepsilon_t \]
+      \textbf{Calibración} (se despeja el AE33)
+      \[ \hat X^{\cl}_t = \frac{Y_t - \hat\beta_0}{\hat\beta_1} \]
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \begin{softcard}[title=Todo el período]
+        $\hat\beta_0 = $-$0,006$ \qquad $\hat\beta_1 = 0,800$\\[3pt]
+        $R^2 = 0,895$ \qquad $\hat\sigma = 0,116$ \ugm
+      \end{softcard}
+      \begin{aquacard}
+        El error de calibración es el residuo reescalado:
+        \[ X_t - \hat X^{\cl}_t = -\,\varepsilon_t/\hat\beta_1 \]
+      \end{aquacard}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Lo que la recta no captura}
+  \begin{columns}[c]
+    \begin{column}{0.55\textwidth}
+      \centering\figh{0.66\textheight}{m1_acf.png}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \begin{softcard}[title=1 · Memoria corta]
+        Autocorrelación de 0,38 con el bloque siguiente.
+      \end{softcard}
+      \begin{softcard}[title=2 · Ciclo de 24 horas]
+        Rebotes cada 48 bloques; perfil horario de amplitud 0,073 \ugm.
+      \end{softcard}
+      \begin{coralcard}[title=3 · La pendiente cambia]
+        $\hat\beta_1$: 0,535 en 2021 $\rightarrow$ 0,889 en 2024.
+      \end{coralcard}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Modelo 2: recta + ciclo diario}
+  \begin{columns}[c]
+    \begin{column}{0.55\textwidth}
+      \[ Y_t = \beta_0 + \beta_1 X_t + E_{h(t)} + \varepsilon_t,\qquad \textstyle\sum_h E_h = 0 \]
+      \centering\figh{0.5\textheight}{m2_ciclo.png}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \begin{softcard}[title=Mejora el ajuste\dots]
+        Suma de cuadrados: $-$3,7\,\%\\
+        Máximo del ciclo: 15:30
+      \end{softcard}
+      \begin{coralcard}[title=\dots pero casi no calibra mejor]
+        RMSE fuera de muestra:\\
+        0,146 $\rightarrow$ 0,144 \ugm
+      \end{coralcard}
+      \vspace{2pt}
+      \centering\textbf{¿Por qué ayuda tan poco?}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{El error es casi todo ruido}
+  \begin{columns}[c]
+    \begin{column}{0.5\textwidth}
+      \begin{softcard}[title=Piso del estimador clásico]
+        \centering
+        $\hat\sigma/\hat\beta_1 = $ \textbf{0,144} \ugm\\[4pt]
+        RMSE del Modelo 1 = \textbf{0,146} \ugm
+      \end{softcard}
+      Una regla que mira \textbf{solo el MAAP de ahora} no puede bajar de ese piso: la parte
+      sistemática (sesgo, pendiente, ciclo) es pequeña frente al ruido de cada bloque.
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \begin{aquacard}[title=Idea]
+        El black carbon cambia lento: $\hat\phi = 0,889$ entre bloques de 30 minutos.\\[4pt]
+        Los bloques \textbf{vecinos} traen información sobre el bloque de ahora.
+      \end{aquacard}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Tres maneras de calibrar}
+  \centering
+  {\small
+  \begin{tabular}{@{}llll@{}}
+    \toprule
+     & Se ajusta & Contrae hacia & Peso del MAAP \\
+    \midrule
+    Clásico (M1, M2)   & MAAP $\sim$ AE33, y se despeja & no contrae & $\omega = 1$ \\
+    Inverso (M3a)      & AE33 $\sim$ MAAP              & la media global & $\omega = r^2 = 0,895$ \\
+    Kalman (M3b, M3c)  & MAAP $\sim$ AE33 + dinámica   & lo que venía pasando & $\omega_t \approx 0,70$ \\
+    \bottomrule
+  \end{tabular}}
+  \vspace{0.5cm}
+
+  \begin{aquacard}[width=0.82\textwidth, title={Los tres son el mismo promedio ponderado}]
+    \centering
+    $ m_t = (1-\omega_t)\,\underbrace{a_t}_{\text{predicción}}
+            + \omega_t\,\underbrace{\hat X^{\cl}_t}_{\text{MAAP de ahora}} $
+  \end{aquacard}
+  {\footnotesize Si la dinámica no informa, $\omega_t \to 1$ (clásico); si $\phi = 0$,
+  $a_t$ es la media y $\omega_t = r^2$ (inverso).}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Filtro de Kalman en dos pasos}
+  \centering
+  \begin{tikzpicture}[
+    estado/.style={circle, draw=Tinta, fill=Lavanda!70, minimum size=1.1cm, font=\small},
+    obs/.style={rectangle, rounded corners=2pt, draw=Coral, fill=Coral!20, minimum size=0.8cm, font=\small},
+    flecha/.style={-{Stealth[length=2.2mm]}, thick, Tinta}]
+    \node[estado] (x1) at (0,0) {$m_{t-1}$};
+    \node[estado, fill=Glicina!35] (a) at (4,0) {$a_t$};
+    \node[estado, fill=Aqua!40] (m) at (8,0) {$m_t$};
+    \node[obs] (y) at (8,-1.6) {$Y_t$};
+    \draw[flecha] (x1) -- node[above, font=\footnotesize, align=center] {1 · predicción\\$a_t = c + \phi\, m_{t-1}$} (a);
+    \draw[flecha] (a) -- node[above, font=\footnotesize, align=center] {2 · corrección\\peso $1-\omega_t$} (m);
+    \draw[flecha] (y) -- node[right, font=\footnotesize, align=left] {$\hat X^{\cl}_t$, peso $\omega_t$} (m);
+  \end{tikzpicture}
+  \vspace{0.1cm}
+
+  \begin{columns}[T]
+    \begin{column}{0.47\textwidth}
+      \begin{softcard}[title=Peso del MAAP]
+        $\omega_t = \dfrac{\beta_1^2 R_t}{\beta_1^2 R_t + \sigma^2}$: alto si el MAAP es
+        preciso frente a la predicción.
+      \end{softcard}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \begin{softcard}[title=En la práctica]
+        \footnotesize
+        Parámetros: recta del Modelo 1 + AR(1) del AE33.\\
+        Huecos: solo se predice.\\
+        Suavizador (M3c): usa también el MAAP posterior.
+      \end{softcard}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Cómo evaluamos}
+  \centering
+  \begin{tikzpicture}[x=0.56cm, y=0.6cm,
+    ent/.style={fill=Glicina!55, draw=white, line width=1pt},
+    pru/.style={fill=Coral, draw=white, line width=1pt},
+    fue/.style={fill=Lavanda!70, draw=white, line width=1pt}]
+    % A: un mes fuera
+    \node[anchor=east, font=\small] at (-0.3,2.4) {A · un mes fuera};
+    \foreach \i in {0,...,11} {\fill[ent] (\i,2) rectangle ++(1,0.8);}
+    \fill[pru] (7,2) rectangle ++(1,0.8);
+    % B: solo el pasado
+    \node[anchor=east, font=\small] at (-0.3,1.1) {B · solo el pasado};
+    \foreach \i in {0,...,11} {\fill[fue] (\i,0.7) rectangle ++(1,0.8);}
+    \foreach \i in {0,...,6} {\fill[ent] (\i,0.7) rectangle ++(1,0.8);}
+    \fill[pru] (7,0.7) rectangle ++(1,0.8);
+    % C: ventana móvil
+    \node[anchor=east, font=\small] at (-0.3,-0.2) {C · últimos 3 meses};
+    \foreach \i in {0,...,11} {\fill[fue] (\i,-0.6) rectangle ++(1,0.8);}
+    \foreach \i in {4,...,6} {\fill[ent] (\i,-0.6) rectangle ++(1,0.8);}
+    \fill[pru] (7,-0.6) rectangle ++(1,0.8);
+    % leyenda
+    \fill[ent] (13,1.6) rectangle ++(0.7,0.55); \node[anchor=west, font=\footnotesize] at (13.8,1.87) {entrenamiento};
+    \fill[pru] (13,0.7) rectangle ++(0.7,0.55); \node[anchor=west, font=\footnotesize] at (13.8,0.97) {mes de prueba};
+    \fill[fue] (13,-0.2) rectangle ++(0.7,0.55); \node[anchor=west, font=\footnotesize] at (13.8,0.07) {no se usa};
+  \end{tikzpicture}
+  \vspace{0.4cm}
+
+  \begin{columns}[T]
+    \begin{column}{0.47\textwidth}
+      \begin{softcard}[title=¿Por qué meses completos?]
+        El error tiene memoria: un bloque vecino ``filtra'' información y la precisión se
+        sobrestima.
+      \end{softcard}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \begin{softcard}[title=Métricas]
+        \footnotesize RMSE · sesgo en el 10\,\% más alto · RMSE diario · cobertura de
+        intervalos al 95\,\%
+      \end{softcard}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Resultados (880 nm)}
+  \centering
+  {\footnotesize\resizebox{\textwidth}{!}{\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & \multicolumn{3}{c}{RMSE de 30 min} & \multicolumn{3}{c}{Esquema A} \\
+\cmidrule(lr){2-4}\cmidrule(l){5-7}
+M\'etodo & A & B & C & RMSE diario & Sesgo 10\,\% alto & Cobertura 95\,\% \\
+\midrule
+Sin calibrar & 0,165 & 0,149 & 0,149 & 0,106 & 0,246 & -- \\
+M1 cl\'asico & 0,146 & 0,150 & 0,134 & 0,052 & $-$0,026 & 95,5 \\
+M2 cl\'asico + ciclo & 0,144 & 0,149 & 0,133 & \textbf{0,052} & $-$0,026 & 95,4 \\
+M3a inversa & 0,138 & 0,133 & 0,128 & 0,058 & 0,074 & 95,3 \\
+M3b Kalman (filtro) & \textbf{0,118} & \textbf{0,114} & \textbf{0,108} & 0,053 & 0,052 & 95,4 \\
+M3c Kalman (suavizado) & 0,124 & 0,119 & 0,112 & 0,052 & 0,053 & 93,5 \\
+\bottomrule
+\end{tabular}}}
+  \vspace{0.35cm}
+
+  \begin{columns}[T]
+    \begin{column}{0.31\textwidth}
+      \begin{softcard}[title=Inversa (A)]
+        RMSE 5,2\,\% menor que el clásico
+      \end{softcard}
+    \end{column}
+    \begin{column}{0.31\textwidth}
+      \begin{aquacard}[title=Kalman filtro (A)]
+        RMSE 18,9\,\% menor que el clásico
+      \end{aquacard}
+    \end{column}
+    \begin{column}{0.31\textwidth}
+      \begin{aquacard}[title=Kalman suavizado (A)]
+        RMSE 14,9\,\% menor que el clásico
+      \end{aquacard}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Una semana calibrada con el pasado}
+  \centering\figh{0.74\textheight}{m3_semana.png}\\[2pt]
+  {\small El filtro sigue al AE33 con menos ruido que la recta (esquema B, semana del
+  07/10/2024).}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Valores altos y deriva}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \centering\figh{0.52\textheight}{m3_sesgo_nivel.png}
+      \begin{softcard}
+        \footnotesize Sesgo en el 10\,\% más alto: clásico $-$0,026, inversa
+        0,074, Kalman 0,052 \ugm.
+      \end{softcard}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering\figh{0.52\textheight}{m3_ventana.png}
+      \begin{coralcard}
+        \footnotesize Con todo el pasado, el sesgo del Modelo 1 es $-$0,022; con los
+        últimos 3 meses, 0,000 \ugm.
+      \end{coralcard}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Conclusiones}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{softcard}[title=1 · La recta llega a su piso]
+        A 30 minutos el error es casi todo ruido del instante: agregar el ciclo diario ayuda
+        poco.
+      \end{softcard}
+      \begin{aquacard}[title=2 · Kalman usa la persistencia]
+        RMSE 18,9\,\% menor que el clásico (filtro) y 14,9\,\% menor (suavizado).
+      \end{aquacard}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{coralcard}[title=3 · Contraer tiene un precio]
+        La regresión inversa baja el error medio, pero subestima los episodios altos.
+      \end{coralcard}
+      \begin{softcard}[title=4 · La relación cambia]
+        La pendiente sube año a año: recalibrar con los últimos meses reduce el sesgo.
+      \end{softcard}
+    \end{column}
+  \end{columns}
+  \vspace{0.2cm}
+  {\small\textbf{Trabajo futuro:} error autorregresivo del MAAP en el estado; pendiente
+  variable en el tiempo; otras longitudes de onda como covariables; el par GRIMM--TOPAS.}
+\end{frame}
+
+% ---------------------------------------------------------------------
+{\setbeamertemplate{footline}{}
+\begin{frame}
+  \centering
+  \vspace{1cm}
+  {\Huge\bfseries Gracias}\\[0.6cm]
+  {\Large ¿Preguntas?}\\[1cm]
+  {\small Código reproducible (con datos sintéticos) en el repositorio del proyecto}
+\end{frame}
+}
+
+% =====================================================================
+% Respaldo (para preguntas)
+% =====================================================================
+\begin{frame}{Respaldo · Implementación}
+  \begin{columns}[T]
+    \begin{column}{0.56\textwidth}
+      \footnotesize
+      \resizebox{\linewidth}{!}{%
+      \begin{tabular}{@{}ll@{}}
+        \toprule
+        Script & Qué hace \\
+        \midrule
+        \texttt{00\_config.R} & rutas; datos reales o sintéticos \\
+        \texttt{01}--\texttt{04} & relojes, limpieza, pares de 30 min \\
+        \texttt{05\_datos\_sinteticos.R} & datos simulados \\
+        \texttt{06}--\texttt{08} & descriptivos y concordancia \\
+        \texttt{10}, \texttt{11} & Modelos 1 y 2 \\
+        \texttt{12} & inversa, Kalman, ventana móvil \\
+        \texttt{correr\_todo.R} & todo, en orden \\
+        \bottomrule
+      \end{tabular}}
+    \end{column}
+    \begin{column}{0.4\textwidth}
+      \begin{softcard}[title=Decisiones]
+        \footnotesize
+        Rejilla regular de 30 min: el filtro avanza por los huecos.\\
+        Filtro escrito a mano y verificado contra la posterior gaussiana exacta.\\
+        Mismo entrenamiento para todos los métodos en cada mes.\\
+        \texttt{.gitignore} excluye datos y resultados.
+      \end{softcard}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Respaldo · Parámetros (todo el período, 880 nm)}
+  \centering
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    Parte & Parámetro & Valor \\
+    \midrule
+    Observación (Modelo 1) & $\hat\beta_0$, $\hat\beta_1$ & $-$0,006, 0,800 \\
+                           & $\hat\sigma$ (\ugm) & 0,116 \\
+    Dinámica AR(1) del AE33 & $\hat\phi$ & 0,889 \\
+                           & $\hat\tau$, media $\hat\mu$ (\ugm) & 0,193, 0,375 \\
+    Regresión inversa      & $\hat\gamma_0$, $\hat\gamma_1$ & 0,046, 1,119 \\
+    Filtro estacionario    & peso $\omega$ & 0,70 \\
+                           & sd clásico vs.\ Kalman (\ugm) & 0,144 vs.\ 0,121 \\
+    \bottomrule
+  \end{tabular}
+\end{frame}
+
+\begin{frame}{Respaldo · ¿El error estandarizado es $N(0,1)$?}
+  \centering\figh{0.6\textheight}{m3_qq.png}\\[4pt]
+  {\small Cobertura de los intervalos al 95\,\% (esquema A): clásico 95,5\,\%, inversa
+  95,3\,\%, Kalman 95,4\,\%.}
+\end{frame}
+
+\begin{frame}{Respaldo · Deriva de la pendiente}
+  \begin{columns}[c]
+    \begin{column}{0.42\textwidth}
+      \centering{\footnotesize\resizebox{\linewidth}{!}{\begin{tabular}{@{}lrrrr@{}}
+\toprule
+A\~no & Pares & $\hat\beta_0$ & $\hat\beta_1$ & $R^2$ \\
+\midrule
+2021 & 2 & 0,124 & 0,535 & 1,000 \\
+2022 & 14.079 & $-$0,004 & 0,757 & 0,902 \\
+2023 & 14.997 & $-$0,008 & 0,804 & 0,912 \\
+2024 & 9.881 & $-$0,014 & 0,889 & 0,884 \\
+\bottomrule
+\end{tabular}}}
+    \end{column}
+    \begin{column}{0.56\textwidth}
+      \centering\figh{0.62\textheight}{m3_sesgo_mensual.png}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Respaldo · Los cuatro canales (RMSE, esquema A)}
+  \centering{\small\begin{tabular}{@{}lcccc@{}}
+\toprule
+Canal del AE33 & M1 cl\'asico & M3a inversa & M3b Kalman (filtro) & M3c Kalman (suav.) \\
+\midrule
+880 nm & 0,146 & 0,138 & 0,118 & 0,124 \\
+880 nm (ONA) & 0,145 & 0,138 & 0,117 & 0,122 \\
+660 nm & 0,144 & 0,136 & 0,117 & 0,121 \\
+660 nm (ONA) & 0,143 & 0,136 & 0,116 & 0,120 \\
+\bottomrule
+\end{tabular}}
+\end{frame}
+
+\begin{frame}{Respaldo · Ecuaciones del filtro y del suavizador}
+  \footnotesize
+  \textbf{Modelo:} $Y_t = \beta_0 + \beta_1 X_t + \varepsilon_t$, \quad
+  $X_t = c + \phi X_{t-1} + w_t$, \quad $\varepsilon_t \sim N(0,\sigma^2)$,
+  $w_t \sim N(0,\tau^2)$.\\[6pt]
+  \textbf{Filtro:}
+  \begin{gather*}
+     a_t = c + \phi m_{t-1}, \qquad R_t = \phi^2 C_{t-1} + \tau^2, \qquad
+     \omega_t = \frac{\beta_1^2 R_t}{\beta_1^2 R_t + \sigma^2}, \\
+     m_t = (1-\omega_t)\, a_t + \omega_t\, \hat X^{\cl}_t, \qquad C_t = (1-\omega_t)\, R_t
+  \end{gather*}
+  \textbf{Suavizador (Rauch--Tung--Striebel), hacia atrás:}
+  \[ J_t = \frac{\phi C_t}{R_{t+1}}, \quad s_t = m_t + J_t (s_{t+1} - a_{t+1}), \quad
+     S_t = C_t + J_t^2 (S_{t+1} - R_{t+1}) \]
+  \textbf{Huecos:} sin $Y_t$, $m_t = a_t$ y $C_t = R_t$. \quad
+  \textbf{Inicio:} último AE33 conocido, $k$ bloques antes:
+  $a_1 = \mu + \phi^k (x_0 - \mu)$.
+\end{frame}
+
+\end{document}
