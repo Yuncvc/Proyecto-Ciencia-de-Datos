@@ -1,6 +1,7 @@
 # Calibración del MAAP contra el AE33: black carbon en la Estación Portillo
 
-Proyecto final de **INF396 Introducción a la Ciencia de Datos** (USM, 2026).
+Proyecto final de **INF396 Introducción a la Ciencia de Datos**.
+
 Autora: Yunis Vidal Catalán, Ingeniería Civil Matemática.
 
 ## Qué hace
