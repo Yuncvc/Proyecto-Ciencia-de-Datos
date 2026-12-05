@@ -65,19 +65,17 @@ regresión inversa y filtro de Kalman para black carbon\\ en la Estación Portil
 
 \begin{abstract}
 \noindent
-Dos instrumentos miden black carbon (BC) en la Estación Portillo: el Magee AE33, que se usa
-como referencia, y el MAAP. Con 38.959 pares de 30 minutos entre 2022 y 2024 se busca una
-regla que estime, a partir del MAAP, lo que habría medido el AE33. Una recta ajustada
-(calibración clásica) explica gran parte de la variación ($R^2 = 0,895$), pero su error
-tiene memoria de corto plazo, un ciclo diario y una pendiente que cambia de un año a otro. Se
-comparan seis métodos con validación cruzada por meses: no calibrar, la calibración clásica
+En la Estación Portillo se mide black carbon (BC) con dos instrumentos: el Magee AE33,
+utilizado como referencia, y el MAAP. Con 38.959 pares de 30 minutos entre 2022 y 2024 se busca una
+regla que estime, a partir del MAAP, lo que habría medido el AE33. El modelo lineal clásico explica gran parte de la variación ($R^2 = 0,895$). Sin embargo,
+se observa autocorrelación en los errores, diferencias según la hora del día y cambios en
+la pendiente del modelo entre años. Se
+comparan cinco métodos con validación cruzada por meses: no calibrar, la calibración clásica
 con y sin ciclo diario, la regresión inversa, y un modelo de espacio de estados resuelto con el
-filtro de Kalman y el suavizador de Rauch--Tung--Striebel. Dejando fuera un mes a la vez, el
-RMSE pasa de 0,146 \ugm{} con la calibración clásica a 0,118 \ugm{} con el filtro
-(con el suavizador, 0,124 \ugm). El estimador clásico queda limitado por el ruido del
-instante, mientras que el filtro aprovecha que la concentración cambia lento. La deriva de la
-pendiente hace que una calibración fija envejezca: recalibrar con los últimos 3
-meses reduce el sesgo. El código es reproducible con datos sintéticos, ya que los datos reales
+filtro de Kalman. Dejando fuera un mes a la vez, el
+RMSE pasa de 0,146 \ugm{} con la calibración clásica a 0,118 \ugm{} con el filtro. El filtro mejora la estimación al utilizar información de las mediciones anteriores.
+Además, debido a los cambios de pendiente entre años, se evaluó el uso de los últimos
+3 meses para recalibrar el modelo, lo que permitió reducir el sesgo. El código es reproducible con datos sintéticos, ya que los datos reales
 son confidenciales.
 \end{abstract}
 
@@ -92,9 +90,9 @@ el \textbf{MAAP} combina transmisión y reflexión a varios ángulos \citep{petz
 Estación Portillo ambos operan en el mismo lugar, pero no entregan los mismos valores.
 
 \emph{Calibrar} significa encontrar una regla que, a partir de la lectura del instrumento
-alternativo (MAAP), estime lo que habría medido el de referencia (AE33). Es un problema de
-\emph{calibración natural}: los pares se observan juntos, como realizaciones de un proceso,
-y no con valores de referencia fijados por diseño
+alternativo (MAAP), estime lo que habría medido el de referencia (AE33). Este tipo de problema se conoce como
+\emph{calibración natural}, porque ambos instrumentos miden simultáneamente en condiciones
+reales y las concentraciones no se fijan de antemano
 \citep{osborne1991,brown1993}. El procedimiento habitual ajusta una recta y la despeja
 \citep{eisenhart1939}; con series de 30 minutos aparecen dos complicaciones que este proyecto
 estudia: el error está autocorrelacionado y la relación cambia en el tiempo.
@@ -103,8 +101,8 @@ estudia: el error está autocorrelacionado y la relación cambia en el tiempo.
 \begin{enumerate}
   \item Un flujo reproducible en R, desde los archivos crudos hasta los pares de 30 minutos,
         con corrección de relojes y control de calidad.
-  \item Un diagnóstico del error de la calibración clásica: memoria corta, ciclo diario y
-        deriva de la pendiente.
+  \item Un diagnóstico del error de la calibración clásica: autocorrelación de los errores, ciclo diario y
+        cambios de la pendiente en el tiempo.
   \item La comparación, bajo una misma notación, de la calibración clásica, la regresión
         inversa y el filtro de Kalman, con validación cruzada por meses. La formulación sigue un
         documento de trabajo entregado por el profesor guía de la memoria (R. Vallejos).
@@ -131,8 +129,8 @@ Los archivos tienen formatos distintos cada año, por lo que el preprocesamiento
         mantención. Se detectaron con la correlación cruzada diaria entre instrumentos y se
         corrigieron por tramos; después de corregir, el desfase de máxima correlación es cero en
         todo el período.
-  \item \textbf{Salida congelada y duplicados.} Las rachas de valores idénticos que no pueden ser
-        mediciones se anulan; los registros repetidos se resuelven con reglas explícitas.
+  \item \textbf{Salida congelada y duplicados.} Se descartan las secuencias de valores idénticos identificadas como
+        registros congelados; los registros repetidos se resuelven con reglas explícitas.
   \item \textbf{Agregación.} Cada bloque de 30 minutos promedia los registros ponderando por el
         tiempo que cubren y exige una cobertura mínima de 75\,\%.
   \item \textbf{Ceros.} El MAAP recortaba los valores negativos a cero hasta mediados de 2023;
@@ -150,7 +148,7 @@ Los archivos tienen formatos distintos cada año, por lo que el preprocesamiento
   \node[caja] (a) {6 archivos CSV\\MAAP y AE33};
   \node[caja, right=of a] (b) {Corrección\\de relojes};
   \node[caja, right=of b] (c) {Limpieza:\\congelados,\\duplicados};
-  \node[caja, right=of c] (d) {Bloques de\\30 min ($\geq 75\,\%$)};
+  \node[caja, right=of c] (d) {Bloques de\\30 min ($\geq 75$\,\%)};
   \node[caja, right=of d, fill=glicina!35] (e) {Pares\\\texttt{dat\_bc.rds}};
   \node[caja, below=0.8cm of e, fill=glicina!35] (f) {Modelos 1, 2 y 3\\validación\\cruzada};
   \node[caja, left=of f, fill=coral!25] (g) {Datos sintéticos\\(misma estructura)};
@@ -190,7 +188,7 @@ diagonal $y = x$ (gris): el MAAP mide menos, y más aún a concentraciones altas
 % =====================================================================
 \subsection{Notación}
 $X_t$ es la concentración que mide el AE33 en el bloque $t$; por convención, la referencia
-define el valor verdadero. $Y_t$ es la medición del MAAP. En un \emph{período de calibración}
+se utiliza como aproximación al valor verdadero. $Y_t$ es la medición del MAAP. En un \emph{período de calibración}
 se observan ambos; en el \emph{período de uso} solo $Y_t$, y el objetivo es estimar $X_t$.
 
 \subsection{Modelo 1: calibración clásica}
@@ -205,9 +203,11 @@ despeja la concentración \citep{eisenhart1939}:
   \hat X^{\cl}_t = \frac{Y_t - \hat\beta_0}{\hat\beta_1} .
   \label{eq:clasico}
 \end{equation}
-Su error es $X_t - \hat X^{\cl}_t = -\varepsilon_t/\hat\beta_1$: el residuo reescalado. Si el
-residuo tiene desviación estándar $\sigma$, ningún estimador que use solo $Y_t$ puede bajar de
-un error del orden de $\sigma/\beta_1$.
+Si se define el residuo ajustado como $e_t=Y_t-\hat\beta_0-\hat\beta_1X_t$, el error de
+calibración es $X_t-\hat X^{\cl}_t=-e_t/\hat\beta_1$. Por lo tanto, la desviación
+estándar del error del modelo clásico es aproximadamente $\hat\sigma/\hat\beta_1$.
+Este valor sirve como referencia para evaluar las mejoras de los otros métodos, pero no es
+un límite inferior general para todos los estimadores que utilizan $Y_t$.
 
 \subsection{Modelo 2: recta más ciclo diario}
 El diagnóstico del Modelo 1 (Sección~\ref{sec:resultados}) muestra un ciclo de 24 horas en el
@@ -226,12 +226,14 @@ En lugar de despejar, se ajusta directamente la referencia en función del MAAP
   X_t = \gamma_0 + \gamma_1 Y_t + u_t, \qquad \tilde X_t = \hat\gamma_0 + \hat\gamma_1 Y_t .
 \end{equation}
 En el caso lineal simple se cumple $\tilde X_t - \bar x = r^2_{xy}\,(\hat X^{\cl}_t - \bar x)$:
-el estimador inverso \emph{contrae} el clásico hacia la media del período de calibración. Eso
-reduce el error cuadrático medio cuando el período de uso se parece al de calibración, pero
-subestima los valores altos y sobrestima los bajos \citep{hoadley1970,osborne1991}.
+la regresión inversa entrega estimaciones más cercanas al promedio del período de
+calibración que el modelo clásico. Esto puede reducir el error cuadrático medio cuando
+las condiciones de uso son similares a las de calibración, aunque tiende a subestimar
+las concentraciones altas y a sobrestimar las bajas \citep{hoadley1970,osborne1991}.
 
-\subsection{Modelo 3b y 3c: espacio de estados y filtro de Kalman}
-La concentración se trata como un estado no observado que evoluciona en el tiempo. Se combinan
+\subsection{Modelo 3b: espacio de estados y filtro de Kalman}
+Cuando no se dispone del AE33, su concentración se estima utilizando las lecturas del
+MAAP y la evolución de la concentración en el tiempo. Se combinan
 el modelo directo~\eqref{eq:directo} y una dinámica autorregresiva para la referencia:
 \begin{align}
   \text{observación:}\quad & Y_t = \beta_0 + \beta_1 X_t + \varepsilon_t,
@@ -251,11 +253,13 @@ predicción y el estimador clásico del instante \citep{west1997}:
   C_t = (1-\omega_t)\, R_t .
   \label{eq:kalman}
 \end{equation}
-El peso $\omega_t$ es alto cuando el MAAP es preciso frente a la incertidumbre de la
-predicción. Los otros dos métodos son casos límite: si la dinámica no informa
-($\tau^2\to\infty$), $\omega_t\to 1$ y se recupera el estimador clásico; si $\phi = 0$, la
-predicción es la media global y $\omega_t = r^2$, que es el estimador inverso. El filtro
-contrae, pero hacia lo que venía pasando en los bloques anteriores y no hacia una media fija.
+El peso $\omega_t$ indica cuánto influye la lectura actual del MAAP en la estimación.
+Si la predicción temporal es poco confiable ($\tau^2\to\infty$), $\omega_t\to 1$ y se
+recupera el estimador clásico. Si $\phi=0$, con la distribución estacionaria correspondiente,
+la predicción se reduce a la media global y el peso corresponde al coeficiente de
+determinación poblacional, estimado por $r^2$ en el caso lineal simple. Así se obtiene
+la regresión inversa bajo los supuestos del modelo. En el caso general, el filtro utiliza
+la información de los bloques anteriores en lugar de una media fija.
 
 \begin{algorithm}[t]
 \caption{Filtro de Kalman para calibrar un mes de prueba}
@@ -286,11 +290,8 @@ contrae, pero hacia lo que venía pasando en los bloques anteriores y no hacia u
 
 El Algoritmo~\ref{alg:kalman} resume el procedimiento. Los parámetros se estiman en dos etapas:
 $(\beta_0,\beta_1,\sigma^2)$ con el Modelo 1 y $(c,\phi,\tau^2)$ por mínimos cuadrados con los
-pares de AE33 separados exactamente por 30 minutos. El filtro (Modelo 3b) usa el MAAP actual y
-el anterior, como se haría en tiempo real. Como la calibración de una serie histórica puede
-usar también las lecturas posteriores, se agrega el suavizador de Rauch--Tung--Striebel
-\citep{rauch1965} (Modelo 3c), que recorre la serie hacia atrás y corrige cada $m_t$ con lo que
-se midió después.
+pares de AE33 separados exactamente por 30 minutos. El filtro (Modelo 3b) usa el MAAP actual y la información acumulada de las lecturas anteriores, como se haría
+en tiempo real.
 
 \subsection{Deriva y ventana móvil}
 La pendiente del Modelo 1 cambia entre años (Tabla~\ref{tab:anual}). Una calibración estimada
@@ -322,7 +323,7 @@ Script & Función \\
 \texttt{10\_modelo1\_lineal.R} & Modelo 1 y diagnóstico de residuos (ACF, periodograma,
                                  ciclo diario, coeficientes por año). \\
 \texttt{11\_modelo2\_ciclo\_diario.R} & Modelo 2 y primera validación cruzada. \\
-\texttt{12\_modelo3\_inversa\_kalman.R} & Regresión inversa, filtro y suavizador de Kalman,
+\texttt{12\_modelo3\_inversa\_kalman.R} & Regresión inversa, filtro de Kalman,
                                           ventana móvil, métricas y figuras. \\
 \bottomrule
 \end{tabular}
@@ -333,11 +334,12 @@ Script & Función \\
   \item \textbf{Rejilla regular.} Cada canal se lleva a una rejilla completa de 30 minutos
         donde los huecos quedan como faltantes. Así el filtro avanza bloque a bloque y, en un
         hueco, solo predice.
-  \item \textbf{Filtro escrito a mano.} El filtro y el suavizador ocupan unas 30 líneas y
-        siguen la forma~\eqref{eq:kalman}, lo que deja visible el peso $\omega_t$. Se
-        verificaron contra la distribución condicional gaussiana exacta en una serie corta
-        con huecos (diferencias del orden de $10^{-16}$).
-  \item \textbf{Misma información para todos.} En cada mes de prueba, todos los métodos se
+  \item \textbf{Implementación del filtro.} El código utiliza directamente las ecuaciones del
+        filtro. Se comprobó su implementación comparando los resultados
+        con la solución gaussiana exacta en una serie corta con datos faltantes
+        (diferencias del orden de $10^{-16}$). Esta prueba no verifica la validez de los
+        supuestos del modelo para los datos reales.
+  \item \textbf{Mismos datos de entrenamiento.} En cada mes de prueba, todos los métodos se
         ajustan con el mismo conjunto de entrenamiento, y el filtro parte del último valor del
         AE33 conocido antes del mes.
   \item \textbf{Datos sintéticos.} El generador simula una concentración log-normal persistente
@@ -354,8 +356,8 @@ Script & Función \\
 \section{Metodología experimental}
 % =====================================================================
 \paragraph{Validación cruzada por meses.}
-El error tiene memoria, por lo que dejar fuera bloques sueltos al azar sobrestimaría la
-precisión: un bloque vecino ``filtra'' información \citep{roberts2017}. Cada mes con al menos
+Debido a la dependencia temporal de los datos, una separación aleatoria de bloques
+podría producir una evaluación demasiado optimista del modelo \citep{roberts2017}. Cada mes con al menos
 240 pares se usa como prueba bajo tres esquemas:
 \begin{itemize}
   \item[\textbf{A}] \emph{Un mes fuera}: se entrena con todos los demás meses, descartando un
@@ -363,7 +365,8 @@ precisión: un bloque vecino ``filtra'' información \citep{roberts2017}. Cada m
   \item[\textbf{B}] \emph{Recursivo}: se entrena solo con el pasado. Imita el uso real.
   \item[\textbf{C}] \emph{Ventana móvil}: se entrena con los últimos 3 meses.
 \end{itemize}
-En B y C el primer mes de prueba llega después de 12 meses de historia.
+En B y C el primer mes de prueba llega después de 12 meses de historia. Por lo tanto,
+las comparaciones entre A y B/C deben considerar que no necesariamente evalúan los mismos meses.
 
 \paragraph{Métricas.}
 El error es $D_t = X_t - \hat X_t$ (AE33 menos MAAP calibrado), evaluado donde existen ambos
@@ -380,31 +383,24 @@ ponderando por su número de pares.
 \label{sec:resultados}
 % =====================================================================
 \subsection{Lo que la recta no captura}
-El Modelo 1 ajustado con todo el período da $\hat\beta_0 = $-$0,006$,
+El Modelo 1 ajustado con todo el período da $\hat\beta_0 = -0,006$,
 $\hat\beta_1 = 0,800$, $R^2 = 0,895$ y $\hat\sigma = 0,116$ \ugm. Su residuo tiene
 tres rasgos (Figura~\ref{fig:diagnostico}):
 \begin{itemize}
-  \item \textbf{Memoria corta}: autocorrelación de 0,38 con el bloque siguiente, que
-        se apaga en pocos bloques.
-  \item \textbf{Ciclo diario}: rebotes en los rezagos de 48, 96 y 144 bloques (1, 2 y 3 días;
+  \item \textbf{Autocorrelación}: los errores de bloques consecutivos tienen una
+        correlación de 0,38, que disminuye al aumentar la separación temporal.
+  \item \textbf{Ciclo diario}: máximos locales de autocorrelación en los rezagos de 48, 96 y 144 bloques (1, 2 y 3 días;
         autocorrelación de 0,19 a un día) y un perfil horario de amplitud
         0,073 \ugm.
-  \item \textbf{Deriva}: ajustada por año, la pendiente pasa de 0,535 en 2021 a
-        0,889 en 2024 (Tabla~\ref{tab:anual}).
+  \item \textbf{Deriva}: la pendiente del modelo ajustado por año aumenta de 0,757 en
+        2022 a 0,889 en 2024 (Tabla~\ref{tab:anual}). 
 \end{itemize}
 
 \begin{figure}[t]
 \centering
-\begin{subfigure}{0.49\linewidth}\centering
-  \fig{m1_acf.png}
-  \caption{Autocorrelación del residuo (rezagos en bloques de 30 min).}
-\end{subfigure}\hfill
-\begin{subfigure}{0.49\linewidth}\centering
-  \fig{m1_coef_anual.png}
-  \caption{Coeficientes del Modelo 1 ajustado por año.}
-\end{subfigure}
-\caption{Diagnóstico del Modelo 1: el error tiene memoria, se repite cada 24 horas y la
-pendiente cambia entre años.}
+\fig[0.7\linewidth]{m1_acf.png}
+\caption{Autocorrelación del residuo del Modelo 1 (rezagos en bloques de 30 min): los
+errores presentan autocorrelación y un patrón diario.}
 \label{fig:diagnostico}
 \end{figure}
 
@@ -416,7 +412,7 @@ pendiente cambia entre años.}
 \toprule
 A\~no & Pares & $\hat\beta_0$ & $\hat\beta_1$ & $R^2$ \\
 \midrule
-2021 & 2 & 0,124 & 0,535 & 1,000 \\
+
 2022 & 14.079 & $-$0,004 & 0,757 & 0,902 \\
 2023 & 14.997 & $-$0,008 & 0,804 & 0,912 \\
 2024 & 9.881 & $-$0,014 & 0,889 & 0,884 \\
@@ -437,10 +433,10 @@ amplitud de 0,073 \ugm{} (Figura~\ref{fig:ciclo}). La mejora es real pero peque�
 \end{figure}
 
 \subsection{Comparación de los métodos}
-La Tabla~\ref{tab:cv} y la Figura~\ref{fig:rmse} resumen la validación cruzada. En el
+La Tabla~\ref{tab:cv} resume la validación cruzada. En el
 esquema~A, la calibración clásica tiene un RMSE de 0,146 \ugm, 11,7\,\% menor que no
 calibrar. Agregar el ciclo diario cambia poco (0,144). La regresión inversa tiene un RMSE
-5,2\,\% menor que el clásico, el filtro de Kalman 18,9\,\% menor y el suavizador 14,9\,\% menor.
+5,2\,\% menor que el clásico y el filtro de Kalman, 18,9\,\% menor.
 
 \begin{table}[t]
 \centering\small
@@ -459,28 +455,20 @@ M1 cl\'asico & 0,146 & 0,150 & 0,134 & 0,052 & $-$0,026 & 95,5 \\
 M2 cl\'asico + ciclo & 0,144 & 0,149 & 0,133 & \textbf{0,052} & $-$0,026 & 95,4 \\
 M3a inversa & 0,138 & 0,133 & 0,128 & 0,058 & 0,074 & 95,3 \\
 M3b Kalman (filtro) & \textbf{0,118} & \textbf{0,114} & \textbf{0,108} & 0,053 & 0,052 & 95,4 \\
-M3c Kalman (suavizado) & 0,124 & 0,119 & 0,112 & 0,052 & 0,053 & 93,5 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\begin{figure}[t]
-\centering
-\fig{m3_rmse.png}
-\caption{RMSE fuera de muestra por método y esquema de validación.}
-\label{fig:rmse}
-\end{figure}
-
-La explicación está en el piso del estimador clásico. Con los parámetros de todo el período,
-$\hat\sigma/\hat\beta_1 = 0,144$ \ugm, muy cerca del RMSE observado del Modelo 1: casi
-todo su error es el ruido del instante, que ninguna regla basada solo en $Y_t$ puede eliminar.
-La concentración, en cambio, es persistente ($\hat\phi = 0,889$ a 30 minutos). El filtro
+Con los parámetros de todo el período, $\hat\sigma/\hat\beta_1 = 0,144$ \ugm,
+valor cercano al RMSE del Modelo 1. Esto indica que una parte importante del error está
+asociada a la dispersión de las mediciones respecto de la recta. Por otro lado, la
+concentración presenta dependencia temporal ($\hat\phi = 0,889$ a 30 minutos). El filtro
 aprovecha esa persistencia: en régimen estacionario le asigna al MAAP un peso
 $\omega = 0,70$ y a la predicción el resto, y su desviación estándar teórica baja a
-0,121 \ugm{} (16,3\,\% menos que el piso clásico). La mejora observada
-(18,9\,\%) es del orden de la teórica, y los intervalos del filtro cubren el 95,4\,\% de
-los casos: el modelo describe bien su propia incertidumbre. La regresión inversa, con un peso fijo $r^2 = 0,895$
-hacia la media global, gana menos.
+0,121 \ugm{} (16,3\,\% menos que la desviación estándar del modelo clásico). La mejora observada
+(18,9\,\%) es del orden de la teórica, y los intervalos del filtro cubren el 95,4\,\% de los casos, cerca de la cobertura nominal.
+La regresión inversa asigna un peso de $r^2=0,895$ al estimador clásico y el peso restante
+al promedio, y obtiene una reducción menor del RMSE.
 
 La Figura~\ref{fig:semana} muestra una semana calibrada con el esquema~B (semana del
 07/10/2024): el filtro sigue al AE33 con menos oscilaciones que la recta.
@@ -494,11 +482,12 @@ Kalman.}
 \end{figure}
 
 \subsection{Valores altos}
-El costo de contraer aparece en la cola superior (Figura~\ref{fig:nivel}). En el 10\,\% de
+Las diferencias entre los métodos se observan al evaluar las concentraciones más altas (Figura~\ref{fig:nivel}). En el 10\,\% de
 bloques con mayor concentración, el sesgo es $-$0,026 \ugm{} para el estimador
-clásico, 0,074 para el inverso y 0,052 para el filtro. El clásico no
-contrae; el inverso subestima los episodios altos de forma sistemática; el filtro queda entre
-ambos porque contrae hacia la dinámica reciente, que durante un episodio también es alta.
+clásico, 0,074 para el inverso y 0,052 para el filtro. El modelo clásico presenta una ligera sobreestimación en este grupo. La regresión inversa
+subestima las concentraciones altas y el filtro presenta una subestimación menor.
+Esto es consistente con que el filtro utiliza las mediciones recientes, que también pueden
+ser altas durante un episodio.
 
 \begin{figure}[t]
 \centering
@@ -509,12 +498,12 @@ ambos porque contrae hacia la dinámica reciente, que durante un episodio tambi�
 
 \subsection{Deriva y ventana móvil}
 Cuando se calibra solo con el pasado (esquema~B), el sesgo del Modelo 1 es $-$0,022 \ugm{}
-y su RMSE (0,150) es 0,7\,\% mayor que no calibrar (0,149): la regla aprendida
-envejece porque la pendiente sigue subiendo. Con una ventana de 3 meses
+y su RMSE (0,150) es 0,7\,\% mayor que no calibrar (0,149): el resultado es consistente con los cambios de pendiente observados entre años. Con una ventana de 3 meses
 (esquema~C), el sesgo pasa a 0,000 \ugm{} y el RMSE a 0,134. El filtro mejora en
 los dos esquemas (0,114 y 0,108). En el barrido del largo de la ventana
 (Figura~\ref{fig:ventana}), el menor error del filtro se obtiene con $W = 3$
-meses.
+meses. Como se seleccionó esta ventana a partir de la comparación de resultados,
+sería conveniente comprobarla en un período de prueba independiente.
 
 \begin{figure}[t]
 \centering
@@ -534,9 +523,8 @@ meses.
 Al promediar por día el ruido se compensa y el aporte de calibrar aumenta: en el esquema~A, el
 RMSE diario del Modelo 1 es 0,052 \ugm{} frente a 0,106 sin calibrar
 (51,2\,\% menor). En cambio, la ventaja del filtro se reduce o desaparece a escala diaria
-(su RMSE diario, 0,053, es 2,0\,\% mayor que el del clásico): al promediar se cancela
-el ruido, que es lo que el filtro reduce, pero no se cancela su contracción hacia los valores
-anteriores. La cobertura de los intervalos al 95\,\% es 95,5\,\% para el clásico,
+(su RMSE diario, 0,053, es 2,0\,\% mayor que el del clásico): al promediar se reduce parte del ruido de las mediciones. Esto podría explicar por qué
+la mejora del filtro a escala de 30 minutos no se mantiene a escala diaria. La cobertura de los intervalos al 95\,\% es 95,5\,\% para el clásico,
 95,3\,\% para el inverso y 95,4\,\% para el filtro; la Figura~\ref{fig:qq} compara el
 error estandarizado con una $N(0,1)$. Los cuatro canales del AE33 entregan la misma
 conclusión (Tabla~\ref{tab:canales}).
@@ -553,14 +541,14 @@ $N(0,1)$ (esquema A).}
 \centering\small
 \caption{RMSE en el esquema A (\ugm) para los cuatro canales del AE33.}
 \label{tab:canales}
-\begin{tabular}{@{}lcccc@{}}
+\begin{tabular}{@{}lccc@{}}
 \toprule
-Canal del AE33 & M1 cl\'asico & M3a inversa & M3b Kalman (filtro) & M3c Kalman (suav.) \\
+Canal del AE33 & M1 cl\'asico & M3a inversa & M3b Kalman (filtro) \\
 \midrule
-880 nm & 0,146 & 0,138 & 0,118 & 0,124 \\
-880 nm (ONA) & 0,145 & 0,138 & 0,117 & 0,122 \\
-660 nm & 0,144 & 0,136 & 0,117 & 0,121 \\
-660 nm (ONA) & 0,143 & 0,136 & 0,116 & 0,120 \\
+880 nm & 0,146 & 0,138 & 0,118 \\
+880 nm (ONA) & 0,145 & 0,138 & 0,117 \\
+660 nm & 0,144 & 0,136 & 0,117 \\
+660 nm (ONA) & 0,143 & 0,136 & 0,116 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -570,32 +558,28 @@ Canal del AE33 & M1 cl\'asico & M3a inversa & M3b Kalman (filtro) & M3c Kalman (
 \label{sec:critico}
 % =====================================================================
 \begin{itemize}
-  \item \textbf{Por qué calibrar ayuda poco a 30 minutos.} La parte sistemática del
-        desacuerdo (sesgo, pendiente, ciclo diario) es pequeña frente al ruido de cada bloque.
-        La calibración clásica corrige la primera y no puede tocar la segunda; por eso el
-        Modelo 2, que agrega estructura sistemática, mejora tan poco.
-  \item \textbf{El precio de contraer.} La regresión inversa baja el error medio porque se
+  \item \textbf{Limitaciones de la calibración clásica.} La dispersión de las mediciones
+        sigue siendo importante después de corregir las diferencias sistemáticas. Esto ayuda
+        a explicar la pequeña mejora al incorporar el ciclo diario.
+  \item \textbf{Concentraciones altas.} La regresión inversa baja el error medio porque se
         acerca a la media, pero subestima los episodios altos, que suelen ser los de mayor
         interés. Es el mismo sesgo que \citet{heffernan2023} reportan para la calibración por
-        regresión de sensores de bajo costo. El filtro reduce el error sin pagar tanto en la
-        cola.
-  \item \textbf{El suavizador no supera al filtro.} En teoría, usar también las lecturas
-        posteriores nunca empeora la estimación; aquí sí la empeora (0,124 frente a
-        0,118 \ugm{} en el esquema A) y sus intervalos cubren solo el 93,5\,\%. La
-        explicación más probable es que el modelo trata el error del MAAP como independiente
-        entre bloques, pero su autocorrelación es 0,38: el suavizador cree recibir
-        información nueva de los bloques posteriores cuando en parte recibe el mismo error
-        repetido. La extensión natural agrega ese error autorregresivo al vector de estado.
+        regresión de sensores de bajo costo. El filtro reduce el RMSE y presenta un sesgo menor que la regresión inversa en las
+        concentraciones altas.
+  \item \textbf{Supuestos del filtro.} El modelo supone errores de medición independientes
+        entre bloques, mientras que los residuos del ajuste presentan una autocorrelación de
+        0,38. Aun así, los intervalos del filtro cubren el 95,4\,\% de los casos. Incorporar un
+        error autorregresivo al modelo permitiría evaluar el efecto de este supuesto.
   \item \textbf{La referencia también tiene ruido.} Las métricas miden la distancia al AE33, no
-        al valor verdadero. El ruido propio del AE33 a 30 minutos es un piso que ningún método
-        puede bajar.
-  \item \textbf{¿Quién deriva?} Con solo dos instrumentos no se puede saber si cambia el MAAP,
+        al valor verdadero. El ruido propio del AE33 también puede afectar las métricas y limita la interpretación
+        de los resultados como estimaciones de la concentración verdadera.
+  \item \textbf{Origen de los cambios entre años.} Con solo dos instrumentos no se puede saber si cambia el MAAP,
         el AE33 o ambos (por ejemplo, por cambios en el factor de corrección del AE33 o en el
         tipo de aerosol). La ventana móvil corrige el efecto, no la causa, y requiere tener la
         referencia de forma periódica.
   \item \textbf{Validación.} El esquema A usa meses futuros para entrenar, por lo que mide
-        generalización y no el uso real; B y C sí son operacionales. Dejar fuera meses completos
-        evita la filtración por autocorrelación.
+        generalización y no el uso real; B y C sí son operacionales. Dejar fuera meses completos reduce el riesgo de una evaluación optimista por
+        dependencia temporal.
   \item \textbf{Alcance.} Solo se usan los bloques con ambos instrumentos, por lo que el filtro
         no aprovecha los bloques en que solo hay MAAP; los valores se truncan en cero y el
         error tiene colas más pesadas que una normal.
@@ -605,12 +589,12 @@ Canal del AE33 & M1 cl\'asico & M3a inversa & M3b Kalman (filtro) & M3c Kalman (
 \section{Conclusiones y trabajo futuro}
 % =====================================================================
 \begin{itemize}
-  \item Una recta explica la mayor parte de la relación entre el MAAP y el AE33, pero su error
-        a 30 minutos es casi todo ruido del instante: el piso del estimador clásico
-        (0,144 \ugm) coincide con su error fuera de muestra.
+  \item Una recta explica la mayor parte de la relación entre el MAAP y el AE33, pero la desviación estándar del error del modelo clásico (0,144 \ugm) es cercana a su RMSE
+        fuera de muestra. La dispersión de las mediciones sigue siendo importante.
   \item El ciclo diario existe (amplitud de 0,073 \ugm) pero aporta poco a la calibración.
-  \item El filtro de Kalman, que usa la persistencia de la concentración, obtiene un RMSE
-        18,9\,\% menor que la calibración clásica en el esquema~A; el suavizador, 14,9\,\% menor.
+  \item El filtro de Kalman, que utiliza información de las mediciones anteriores, obtiene un RMSE
+        18,9\,\% menor que la calibración clásica en el esquema~A y el menor RMSE en los tres
+        esquemas de validación.
   \item La regresión inversa baja el error medio, pero subestima los valores altos.
   \item La pendiente cambia entre años; recalibrar con los últimos meses reduce el sesgo.
 \end{itemize}
@@ -619,7 +603,8 @@ Canal del AE33 & M1 cl\'asico & M3a inversa & M3b Kalman (filtro) & M3c Kalman (
 (i) Incluir el error autorregresivo del MAAP en el estado del filtro.
 (ii) Modelar la deriva con coeficientes $\beta_{1t}$ que siguen un paseo aleatorio dentro del
 mismo modelo de espacio de estados \citep{durbin2012}.
-(iii) Usar las otras longitudes de onda del AE33 como covariables, en la regresión inversa o en
+(iii) Evaluar modelos con otras longitudes de onda como covariables únicamente si esas
+mediciones están disponibles durante el período de uso, en la regresión inversa o en
 procesos gaussianos \citep{rasmussen2006,zheng2019}.
 (iv) Aplicar el mismo esquema al par GRIMM--TOPAS de la memoria.
 

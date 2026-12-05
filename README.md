@@ -17,7 +17,6 @@ compara seis maneras de hacerlo con validación cruzada por meses:
 | M2 clásico + ciclo | la recta más un perfil diario de 48 medias horas |
 | M3a inversa | recta `AE33 = g0 + g1·MAAP` (regresión inversa) |
 | M3b Kalman (filtro) | el AE33 como estado oculto que evoluciona en el tiempo; usa el MAAP de ahora y el de antes |
-| M3c Kalman (suavizado) | lo mismo, pero usa también el MAAP de después |
 
 Además se evalúa recalibrar con una ventana móvil (solo los últimos meses),
 porque la relación entre los instrumentos cambia de un año a otro.

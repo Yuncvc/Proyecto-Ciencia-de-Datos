@@ -14,8 +14,6 @@
 #   M3a inversa          X = g0 + g1 Y + u              ->  X~ = g0 + g1 Y
 #   M3b Kalman (filtro)  observación: el Modelo 1; estado: X_t = c + phi X_{t-1} + w_t
 #                        usa el MAAP de ahora y el de antes
-#   M3c Kalman (suav.)   lo mismo + suavizador de Rauch-Tung-Striebel:
-#                        usa también el MAAP de después (calibración retrospectiva)
 #
 # El filtro mezcla dos estimaciones (Proposición 3 del documento):
 #   m_t = (1 - w_t) * a_t + w_t * X^cl_t
@@ -138,19 +136,19 @@ ajustar_ar1 <- function(tr) {
        s2x = sigma(m)^2 / (1 - phi^2))          # varianza de largo plazo
 }
 
-# Modelo 3b/3c: observación (Modelo 1 o 2) + dinámica AR(1), en dos etapas
+# Modelo 3b: observación (Modelo 1 o 2) + dinámica AR(1), en dos etapas
 ajustar_kalman <- function(tr) {
   c(if (KALMAN_CON_CICLO) ajustar_m2(tr) else ajustar_m1(tr), ajustar_ar1(tr))
 }
 
 # =====================================================================
-# 4. Filtro de Kalman y suavizador RTS
+# 4. Filtro de Kalman
 # =====================================================================
 # y      : MAAP en cada bloque de una rejilla regular (NA = sin dato)
 # bloque : media hora del día (0..47), para el ciclo E_h si se usa
 # ini    : list(x, k) = último AE33 conocido, k bloques antes del primer
 #          bloque; NULL = se parte de la media y la varianza de largo plazo
-kalman <- function(f, y, bloque, ini = NULL, suavizar = FALSE) {
+kalman <- function(f, y, bloque, ini = NULL) {
   n  <- length(y)
   z0 <- f$b0 + f$E[bloque + 1]                 # parte fija de la observación
   a <- R <- m <- C <- w <- numeric(n)
@@ -174,19 +172,7 @@ kalman <- function(f, y, bloque, ini = NULL, suavizar = FALSE) {
     }
     m_ant <- m[t]; C_ant <- C[t]
   }
-  if (!suavizar) return(list(x = m, var = C, w = w))
-
-  # 3) Suavizador RTS: recorre hacia atrás y corrige cada estimación con
-  #    lo que se midió después
-  s <- m; S <- C
-  if (n > 1) {
-    for (t in (n - 1):1) {
-      J    <- f$phi * C[t] / R[t + 1]
-      s[t] <- m[t] + J * (s[t + 1] - a[t + 1])
-      S[t] <- C[t] + J^2 * (S[t + 1] - R[t + 1])
-    }
-  }
-  list(x = s, var = S, w = w)
+  list(x = m, var = C, w = w)
 }
 
 # Peso del MAAP y desviación estándar del filtro en régimen estacionario
@@ -201,9 +187,9 @@ kalman_estacionario <- function(f) {
   c(w = w, sd = sqrt(C))
 }
 
-# Prueba: en una serie corta con huecos, el filtro y el suavizador deben
-# coincidir con la distribución condicional gaussiana exacta, calculada
-# con matrices (media y varianza de X dado todo el MAAP observado)
+# Prueba: en una serie corta con huecos, el filtro debe coincidir con la
+# distribución condicional gaussiana exacta, calculada con matrices
+# (media y varianza de X_t dado el MAAP observado hasta t)
 probar_kalman <- function() {
   f   <- list(b0 = 0.02, b1 = 0.8, s2 = 0.01, E = rep(0, PERIODO),
               phi = 0.9, mu = 0.3, s2x = 0.04)
@@ -216,13 +202,17 @@ probar_kalman <- function() {
   Sigma <- outer(1:n, 1:n, function(i, j) {
     f$phi^abs(s[i] - s[j]) * f$s2x * (1 - f$phi^(2 * pmin(s[i], s[j])))
   })
-  obs <- !is.na(y)
-  H   <- f$b1 * diag(n)[obs, , drop = FALSE]
-  K   <- Sigma %*% t(H) %*% solve(H %*% Sigma %*% t(H) + f$s2 * diag(sum(obs)))
-  media_post <- as.vector(media + K %*% (y[obs] - f$b0 - H %*% media))
-  var_post   <- diag(Sigma - K %*% H %*% Sigma)
-  k <- kalman(f, y, rep(0, n), ini, suavizar = TRUE)
-  max(abs(k$x - media_post), abs(k$var - var_post))
+  k   <- kalman(f, y, rep(0, n), ini)
+  err <- 0
+  for (t in 1:n) {
+    obs <- !is.na(y) & (1:n) <= t                    # MAAP observado hasta t
+    H   <- f$b1 * diag(n)[obs, , drop = FALSE]
+    K   <- Sigma %*% t(H) %*% solve(H %*% Sigma %*% t(H) + f$s2 * diag(sum(obs)))
+    media_post <- as.vector(media + K %*% (y[obs] - f$b0 - H %*% media))
+    var_post   <- diag(Sigma - K %*% H %*% Sigma)
+    err <- max(err, abs(k$x[t] - media_post[t]), abs(k$var[t] - var_post[t]))
+  }
+  err
 }
 err_kalman <- probar_kalman()
 if (err_kalman > 1e-8) stop("El filtro no coincide con la solución exacta (", signif(err_kalman, 3), ")")
@@ -249,11 +239,6 @@ cal_kalman_filtro <- function(f, g, ini) {
   list(x = k$x, sd = sqrt(k$var))
 }
 
-cal_kalman_suav <- function(f, g, ini) {
-  k <- kalman(f, g$maap, g$bloque, ini, suavizar = TRUE)
-  list(x = k$x, sd = sqrt(k$var))
-}
-
 AJUSTES <- list(nada = ajustar_nada, m1 = ajustar_m1, m2 = ajustar_m2,
                 inversa = ajustar_inversa, kalman = ajustar_kalman)
 
@@ -262,8 +247,7 @@ METODOS <- list(
   "M1 clásico"          = list(ajuste = "m1",      calibrar = cal_clasico),
   "M2 clásico + ciclo"  = list(ajuste = "m2",      calibrar = cal_clasico),
   "M3a inversa"         = list(ajuste = "inversa", calibrar = cal_inversa),
-  "M3b Kalman (filtro)" = list(ajuste = "kalman",  calibrar = cal_kalman_filtro),
-  "M3c Kalman (suav.)"  = list(ajuste = "kalman",  calibrar = cal_kalman_suav)
+  "M3b Kalman (filtro)" = list(ajuste = "kalman",  calibrar = cal_kalman_filtro)
 )
 METODOS_BARRIDO <- METODOS[c("M1 clásico", "M3a inversa", "M3b Kalman (filtro)")]
 
@@ -408,7 +392,7 @@ parametros <- imap_dfr(canales, function(a, can) {
          g0 = inv$g0, g1 = inv$g1, r2 = inv$r2,
          phi = f$phi, tau = sqrt(f$tau2), mu = f$mu, sd_x = sqrt(f$s2x),
          omega_kalman = est[["w"]],
-         sd_clasico   = sqrt(f$s2) / abs(f$b1),   # "piso" del estimador clásico
+         sd_clasico   = sqrt(f$s2) / abs(f$b1),   # sd del error del estimador clásico
          sd_kalman    = est[["sd"]])
 })
 cat("\nParámetros (todo el período):\n")
